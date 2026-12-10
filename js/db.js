@@ -5,11 +5,14 @@
 
   const HOUSEHOLD_STORAGE_KEY = 'familyPlanner.household';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const PHOTO_URL_SECONDS = 600;
+  const signedPhotos = new Map();
 
   function setFamilyAccess(code) {
     C.FAMILY_CODE = String(code || '')
       .trim()
       .toUpperCase();
+    signedPhotos.clear();
   }
 
   function familyFetch(url, options) {
@@ -288,7 +291,7 @@
     if (error) throw error;
   }
 
-  const RECIPE_LIST_COLUMNS = 'id, name, url, category, added_by, notes, ingredients, meal_types, tags, prep_minutes, servings';
+  const RECIPE_LIST_COLUMNS = 'id, name, url, category, added_by, notes, photo_url, ingredients, meal_types, tags, prep_minutes, servings';
 
   async function listRecipes() {
     const { data, error } = await getClient()
@@ -329,8 +332,31 @@
     const fileName = `${requireHouseholdId()}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
     const { error } = await getClient().storage.from(C.STORAGE_BUCKET).upload(fileName, file);
     if (error) throw error;
-    const { data } = getClient().storage.from(C.STORAGE_BUCKET).getPublicUrl(fileName);
-    return data.publicUrl;
+    return fileName;
+  }
+
+  // Rows saved before the bucket went private hold full public URLs.
+  function photoPath(value) {
+    const s = String(value || '').trim();
+    if (!/^https?:/i.test(s)) return s;
+    const marker = `/storage/v1/object/public/${C.STORAGE_BUCKET}/`;
+    const at = s.indexOf(marker);
+    return at === -1 ? '' : decodeURIComponent(s.slice(at + marker.length).split('?')[0]);
+  }
+
+  async function signPhotoUrls(values) {
+    const now = Date.now();
+    const paths = [...new Set(values.map(photoPath).filter(Boolean))];
+    const missing = paths.filter((path) => !(signedPhotos.get(path)?.expires > now));
+    if (missing.length) {
+      const { data, error } = await getClient()
+        .storage.from(C.STORAGE_BUCKET)
+        .createSignedUrls(missing, PHOTO_URL_SECONDS);
+      if (error) throw error;
+      const expires = now + (PHOTO_URL_SECONDS - 60) * 1000;
+      data.forEach((row) => signedPhotos.set(row.path, { url: row.signedUrl || '', expires }));
+    }
+    return (value) => signedPhotos.get(photoPath(value))?.url || '';
   }
 
   function normalizeRecipePayload(input) {
@@ -986,6 +1012,7 @@
     isPlanConflict,
     removeRecipeFromAllPlans,
     uploadPhoto,
+    signPhotoUrls,
     importRecipeFromUrl,
     isMissingSchema,
     listKids,
