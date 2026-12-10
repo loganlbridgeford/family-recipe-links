@@ -45,3 +45,17 @@ jobs:
           if not isinstance(rows, list) or len(rows) < 1:
               raise SystemExit('expected one keep_alive row')
           PY
+      - name: Ping fleet-board auth health
+        if: ${{ !cancelled() }}
+        env:
+          KEY: ${{ secrets.FLEET_BOARD_SUPABASE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${KEY:?FLEET_BOARD_SUPABASE_KEY secret is not set}"
+          code="$(curl -sS -o /tmp/fleet-board-health.json -w '%{http_code}' \
+            -H "apikey: ${KEY}" \
+            "https://pgaacyqaiomklmwvrtnw.supabase.co/auth/v1/health")"
+          echo "HTTP ${code}"
+          cat /tmp/fleet-board-health.json
+          echo
+          [[ "$code" == 2?? ]]
