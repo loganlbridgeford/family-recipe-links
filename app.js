@@ -97,6 +97,24 @@ function safeHttpUrl(raw) {
   }
 }
 
+function showPhotos(root) {
+  const imgs = [...root.querySelectorAll('img[data-photo]')];
+  if (!imgs.length) return;
+  DB.signPhotoUrls(imgs.map((img) => img.dataset.photo)).then((urlFor) => {
+    imgs.forEach((img) => {
+      const url = urlFor(img.dataset.photo);
+      const link = img.closest('a');
+      if (!url) {
+        img.closest('.recipe-card')?.classList.remove('has-photo');
+        (link || img).remove();
+        return;
+      }
+      img.src = url;
+      if (link) link.href = url;
+    });
+  }).catch((err) => console.error(err));
+}
+
 function cloneJson(value) {
   return JSON.parse(JSON.stringify(value));
 }
@@ -1480,13 +1498,13 @@ async function openRecipeCard(mealId, context = {}) {
 
   const photos = document.getElementById('recipePhotos');
   photos.innerHTML = '';
-  const frontPhoto = safeHttpUrl(meal.photo_url);
-  const backPhoto = safeHttpUrl(meal.photo_url_back);
-  if (frontPhoto || backPhoto) {
+  if (meal.photo_url || meal.photo_url_back) {
     photos.className = 'thumb-row';
-    photos.innerHTML = `
-      ${frontPhoto ? `<a href="${escapeHtml(frontPhoto)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(frontPhoto)}" alt="Front"></a>` : ''}
-      ${backPhoto ? `<a href="${escapeHtml(backPhoto)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(backPhoto)}" alt="Back"></a>` : ''}`;
+    photos.innerHTML = [[meal.photo_url, 'Front'], [meal.photo_url_back, 'Back']]
+      .filter(([photo]) => photo)
+      .map(([photo, alt]) => `<a target="_blank" rel="noopener noreferrer"><img data-photo="${escapeHtml(photo)}" alt="${alt}"></a>`)
+      .join('');
+    showPhotos(photos);
   }
 
   const ings = meal.ingredients || [];
@@ -2319,12 +2337,12 @@ function renderRecipeList() {
     const ready = DB.canPlan(recipe);
     const onList = isSnackAdd(recipe.id);
     const card = document.createElement('div');
-    const photo = safeHttpUrl(recipe.photo_url);
+    const photo = recipe.photo_url;
     card.className = 'recipe-card' + (photo ? ' has-photo' : '');
     const title = escapeHtml(recipe.name);
     card.innerHTML = `
       <button class="delete-btn" title="Delete">×</button>
-      ${photo ? `<img class="recipe-photo" src="${escapeHtml(photo)}" alt="">` : ''}
+      ${photo ? `<img class="recipe-photo" data-photo="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async">` : ''}
       <div class="recipe-card-body">
         <div class="recipe-category">${escapeHtml(recipe.category || 'Other')}</div>
         <h3>${title}</h3>
@@ -2350,6 +2368,7 @@ function renderRecipeList() {
     if (groceryBtn) groceryBtn.addEventListener('click', () => toggleSnackAdd(recipe.id));
     container.appendChild(card);
   });
+  showPhotos(container);
 }
 
 /* ---------- Grocery ---------- */
