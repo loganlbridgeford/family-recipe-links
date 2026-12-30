@@ -8,7 +8,8 @@ rm -rf "$DEST"
 mkdir -p "$DEST/js" "$DEST/icons"
 
 cp "$ROOT/index.html" "$ROOT/privacy.html" "$ROOT/support.html" \
-  "$ROOT/manifest.webmanifest" "$ROOT/styles.css" "$ROOT/app.js" "$DEST/"
+  "$ROOT/manifest.webmanifest" "$ROOT/styles.css" "$ROOT/app.js" \
+  "$ROOT/family-banner.webp" "$DEST/"
 cp "$ROOT/js/config.js" "$ROOT/js/db.js" "$DEST/js/"
 cp "$ROOT/icons/apple-touch-icon.png" "$ROOT/icons/icon.svg" "$DEST/icons/"
 
