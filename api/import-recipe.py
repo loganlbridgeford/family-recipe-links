@@ -15,12 +15,40 @@ BROWSER_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
+ALLOWED_ORIGINS = {
+    "capacitor://localhost",
+    "ionic://localhost",
+    "http://localhost",
+    "https://family-recipe-links.vercel.app",
+}
+PREVIEW_HOST = re.compile(
+    r"^family-recipe-planner(?:-[a-z0-9-]+)?-logan-lb-ridgeford\.vercel\.app$"
+)
 FETCH_SEC = 8
 MAX_HTML_BYTES = 1_500_000
 
 
 def json_bytes(body):
     return json.dumps(body, ensure_ascii=False).encode("utf-8")
+
+
+def cors_origin(origin):
+    origin = (origin or "").strip()
+    if origin in ALLOWED_ORIGINS:
+        return origin
+    parsed = urlparse(origin)
+    if parsed.scheme == "http" and parsed.hostname == "localhost":
+        return origin
+    if (
+        parsed.scheme == "https"
+        and parsed.hostname
+        and PREVIEW_HOST.match(parsed.hostname)
+        and parsed.path in ("", "/")
+        and not parsed.query
+        and not parsed.fragment
+    ):
+        return origin
+    return ""
 
 
 def ip_is_public(ip):
@@ -450,14 +478,36 @@ class handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         return
 
+    def _allowed_origin(self):
+        return cors_origin(self.headers.get("Origin"))
+
     def _send(self, status, body):
         payload = json_bytes(body)
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(payload)))
+        origin = self._allowed_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.end_headers()
         self.wfile.write(payload)
+
+    def do_OPTIONS(self):
+        origin = self._allowed_origin()
+        if not origin:
+            self.send_response(403)
+            self.send_header("Vary", "Origin")
+            self.end_headers()
+            return
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Max-Age", "86400")
+        self.send_header("Vary", "Origin")
+        self.end_headers()
 
     def do_GET(self):
         self._send(405, {"ok": False, "reason": "method_not_allowed"})

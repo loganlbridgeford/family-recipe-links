@@ -3030,16 +3030,43 @@ function downloadWeekIcs() {
     ...events,
     'END:VCALENDAR'
   ].join('\r\n') + '\r\n';
+  const filename = `family-plan-${state.weekStart}.ics`;
+  if (isNativeShell()) {
+    shareWeekIcs(ics, filename);
+    return;
+  }
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
   const href = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = href;
-  a.download = `family-plan-${state.weekStart}.ics`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(href);
   showToast('Calendar file downloaded.');
+}
+
+function isNativeShell() {
+  const cap = window.Capacitor;
+  if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) return true;
+  return /^(capacitor|ionic):/i.test(window.location.protocol);
+}
+
+async function shareWeekIcs(ics, filename) {
+  const file = new File([ics], filename, { type: 'text/calendar' });
+  if (!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }))) {
+    showToast('Could not open the Calendar share sheet.');
+    return;
+  }
+  try {
+    await navigator.share({ files: [file], title: filename });
+    showToast('Choose Calendar to add this week.');
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    console.error(err);
+    showToast('Could not share the calendar file.');
+  }
 }
 
 function renderSnackList() {
@@ -3103,7 +3130,12 @@ function renderHouseholdChrome() {
     el.textContent = householdTitle();
   });
   const hint = document.getElementById('planHouseholdHint');
-  if (hint) hint.textContent = `${householdTitle()} — two phones, same week. Send the invite to your people, not the bare website.`;
+  const code = DB.familyCode();
+  if (hint) {
+    hint.textContent = code
+      ? `${householdTitle()} — two phones, same week. Family code: ${code}. Send the invite to your people, not the bare website.`
+      : `${householdTitle()} — two phones, same week. Send the invite to your people, not the bare website.`;
+  }
   renderMemberList();
 }
 
@@ -3188,24 +3220,31 @@ async function enterHousehold(row) {
   await loadAppData();
 }
 
-async function copyInviteLink() {
+function invitePayload() {
   const url = DB.familyUrl();
-  if (!url || !url.includes('family=')) {
+  const code = DB.familyCode();
+  const text = `Join ${householdTitle()} on Family Planner\n${url}\nFamily code: ${code}`;
+  return { url, code, text };
+}
+
+async function copyInviteLink() {
+  const invite = invitePayload();
+  if (!invite.url || !invite.url.includes('family=') || !invite.code) {
     showToast('Join a family first.');
     return;
   }
   try {
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(invite.text);
     showToast('Invite link copied.');
   } catch (err) {
     console.error(err);
-    showToast(url);
+    showToast(invite.text);
   }
 }
 
 async function shareInviteLink() {
-  const url = DB.familyUrl();
-  if (!url || !url.includes('family=')) {
+  const invite = invitePayload();
+  if (!invite.url || !invite.url.includes('family=') || !invite.code) {
     showToast('Join a family first.');
     return;
   }
@@ -3213,8 +3252,8 @@ async function shareInviteLink() {
     try {
       await navigator.share({
         title: householdTitle(),
-        text: `Join ${householdTitle()} on Family Planner`,
-        url
+        text: invite.text,
+        url: invite.url
       });
       return;
     } catch (err) {
