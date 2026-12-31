@@ -4,6 +4,7 @@
   "private": true,
   "description": "Family Planner iPhone shell. The website stays the files at the repo root. www/ is the copy Xcode runs.",
   "scripts": {
+    "test": "node tests/shared-data-safety.test.mjs",
     "sync-www": "bash scripts/sync-www.sh",
     "cap:sync": "npm run sync-www && npx cap sync ios"
   },

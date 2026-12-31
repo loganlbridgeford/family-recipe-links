@@ -91,7 +91,12 @@ create index if not exists meal_plans_household_week_idx
   on public.meal_plans (household_id, week_start);
 
 -- ---------------------------------------------------------------------------
--- RLS — open access for v1 build/test. Replace before public distribution.
+-- RLS
+-- This file must not recreate open-access policies. Re-running it used to
+-- restore households_public_all / members_public_all / recipes_public_all /
+-- meal_plans_public_all and weaken the live project.
+-- Current policies live in supabase/004_rls_family_code.sql. Run that file
+-- after this one. Do not add using (true) policies here.
 -- ---------------------------------------------------------------------------
 alter table public.households enable row level security;
 alter table public.household_members enable row level security;
@@ -99,24 +104,6 @@ alter table public.recipes enable row level security;
 alter table public.meal_plans enable row level security;
 
 drop policy if exists "households_public_all" on public.households;
-create policy "households_public_all"
-  on public.households for all
-  using (true) with check (true);
-
 drop policy if exists "members_public_all" on public.household_members;
-create policy "members_public_all"
-  on public.household_members for all
-  using (true) with check (true);
-
 drop policy if exists "recipes_public_all" on public.recipes;
-create policy "recipes_public_all"
-  on public.recipes for all
-  using (true) with check (true);
-
 drop policy if exists "meal_plans_public_all" on public.meal_plans;
-create policy "meal_plans_public_all"
-  on public.meal_plans for all
-  using (true) with check (true);
-
--- If older recipe policies already exist, leave them. Duplicate permissive
--- policies are OK for v1. Tighten when Auth lands.

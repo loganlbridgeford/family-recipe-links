@@ -1,12 +1,12 @@
-const CACHE = 'app-shell-24';
+const CACHE = 'app-shell-25';
 
 const SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=app-shell-24',
-  '/app.js?v=app-shell-24',
-  '/js/config.js?v=app-shell-24',
-  '/js/db.js?v=app-shell-24',
+  '/styles.css?v=app-shell-25',
+  '/app.js?v=app-shell-25',
+  '/js/config.js?v=app-shell-25',
+  '/js/db.js?v=app-shell-25',
   '/manifest.webmanifest',
   '/icons/icon.svg',
   '/icons/apple-touch-icon.png'

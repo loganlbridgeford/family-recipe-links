@@ -628,8 +628,7 @@
     };
   }
 
-  async function readChoreBoard() {
-    const row = await getPlan(CHORE_WEEK);
+  function choreBoardFromRow(row) {
     const raw = row.grocery_checked && row.grocery_checked.__chore_board;
     const board = raw && typeof raw === 'object' ? raw : emptyChoreBoard();
     const next = {
@@ -649,14 +648,67 @@
     return next;
   }
 
-  async function writeChoreBoard(board) {
-    await savePlan(CHORE_WEEK, {
+  async function readChoreBoard() {
+    return choreBoardFromRow(await getPlan(CHORE_WEEK));
+  }
+
+  function nextUpdatedAt(previous) {
+    const now = new Date().toISOString();
+    if (!previous || now > previous) return now;
+    return new Date(new Date(previous).getTime() + 1).toISOString();
+  }
+
+  function choreBoardFields(board, updatedAt) {
+    return {
       plan: emptyPlan(),
       grocery_checked: { __chore_board: board },
       snack_adds: [],
-      manual_items: []
-    });
+      manual_items: [],
+      updated_at: updatedAt
+    };
+  }
+
+  async function writeChoreBoard(board, expectedUpdatedAt) {
+    const fields = choreBoardFields(board, nextUpdatedAt(expectedUpdatedAt));
+    if (expectedUpdatedAt) {
+      await savePlan(CHORE_WEEK, fields, expectedUpdatedAt);
+    } else {
+      const payload = {
+        household_id: requireHouseholdId(),
+        week_start: CHORE_WEEK,
+        ...fields
+      };
+      let { error } = await getClient().from('meal_plans').insert(payload);
+      if (error && isMissingSchema(error)) {
+        const fallback = { ...payload };
+        delete fallback.manual_items;
+        ({ error } = await getClient().from('meal_plans').insert(fallback));
+      }
+      if (error) {
+        if (error.code === '23505' || /duplicate|unique/i.test(String(error.message || ''))) {
+          throw planConflictError();
+        }
+        throw error;
+      }
+    }
     if (C.HOUSEHOLD) C.HOUSEHOLD.chore_reward = board.reward || '';
+  }
+
+  async function mutateChoreBoard(apply) {
+    let lastError = null;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const row = await getPlan(CHORE_WEEK);
+      const board = choreBoardFromRow(row);
+      const result = apply(board);
+      try {
+        await writeChoreBoard(board, row.updated_at || null);
+        return result;
+      } catch (err) {
+        if (!isPlanConflict(err)) throw err;
+        lastError = err;
+      }
+    }
+    throw lastError;
   }
 
   async function listKids() {
@@ -667,33 +719,34 @@
   async function addKid(displayName) {
     const name = String(displayName || '').trim();
     if (!name) throw new Error('Name required');
-    const board = await readChoreBoard();
-    if (board.kids.some((kid) => kid.display_name.toLowerCase() === name.toLowerCase())) {
-      const err = new Error('duplicate kid');
-      err.code = '23505';
-      throw err;
-    }
     const kid = {
       id: newId(),
       display_name: name,
       points_reset_at: null,
       created_at: new Date().toISOString()
     };
-    board.kids.push(kid);
-    await writeChoreBoard(board);
-    return kid;
+    return mutateChoreBoard((board) => {
+      if (board.kids.some((row) => row.id === kid.id)) return kid;
+      if (board.kids.some((row) => row.display_name.toLowerCase() === name.toLowerCase())) {
+        const err = new Error('duplicate kid');
+        err.code = '23505';
+        throw err;
+      }
+      board.kids.push(kid);
+      return kid;
+    });
   }
 
   async function removeKid(id) {
-    const board = await readChoreBoard();
-    board.kids = board.kids.filter((kid) => kid.id !== id);
-    board.chores = board.chores
-      .map((chore) => Object.assign({}, chore, {
-        kid_ids: (chore.kid_ids || []).filter((kidId) => kidId !== id)
-      }))
-      .filter((chore) => chore.kid_ids.length);
-    board.checks = board.checks.filter((check) => check.kid_id !== id);
-    await writeChoreBoard(board);
+    await mutateChoreBoard((board) => {
+      board.kids = board.kids.filter((kid) => kid.id !== id);
+      board.chores = board.chores
+        .map((chore) => Object.assign({}, chore, {
+          kid_ids: (chore.kid_ids || []).filter((kidId) => kidId !== id)
+        }))
+        .filter((chore) => chore.kid_ids.length);
+      board.checks = board.checks.filter((check) => check.kid_id !== id);
+    });
   }
 
   async function listChores() {
@@ -712,7 +765,6 @@
       .map((id) => String(id || '').trim())
       .filter(Boolean);
     if (!kidIds.length) throw new Error('Pick at least one kid');
-    const board = await readChoreBoard();
     const chore = {
       id: newId(),
       kid_ids: [...new Set(kidIds)],
@@ -721,38 +773,39 @@
       cadence,
       created_at: new Date().toISOString()
     };
-    board.chores.push(chore);
-    await writeChoreBoard(board);
-    return chore;
+    return mutateChoreBoard((board) => {
+      if (!board.chores.some((row) => row.id === chore.id)) board.chores.push(chore);
+      return chore;
+    });
   }
 
   async function removeChore(id) {
-    const board = await readChoreBoard();
-    board.chores = board.chores.filter((chore) => chore.id !== id);
-    board.checks = board.checks.filter((check) => check.chore_id !== id);
-    await writeChoreBoard(board);
+    await mutateChoreBoard((board) => {
+      board.chores = board.chores.filter((chore) => chore.id !== id);
+      board.checks = board.checks.filter((check) => check.chore_id !== id);
+    });
   }
 
   async function dropKidFromChore(choreId, kidId) {
-    const board = await readChoreBoard();
-    board.chores = board.chores
-      .map((chore) => {
-        if (chore.id !== choreId) return chore;
-        return Object.assign({}, chore, {
-          kid_ids: (chore.kid_ids || []).filter((id) => id !== kidId)
-        });
-      })
-      .filter((chore) => (chore.kid_ids || []).length);
-    board.checks = board.checks.filter((check) => !(check.chore_id === choreId && check.kid_id === kidId));
-    await writeChoreBoard(board);
+    await mutateChoreBoard((board) => {
+      board.chores = board.chores
+        .map((chore) => {
+          if (chore.id !== choreId) return chore;
+          return Object.assign({}, chore, {
+            kid_ids: (chore.kid_ids || []).filter((id) => id !== kidId)
+          });
+        })
+        .filter((chore) => (chore.kid_ids || []).length);
+      board.checks = board.checks.filter((check) => !(check.chore_id === choreId && check.kid_id === kidId));
+    });
   }
 
   async function resetChoreForKid(choreId, kidId) {
-    const board = await readChoreBoard();
-    const chore = board.chores.find((row) => row.id === choreId);
-    if (!chore) throw new Error('Chore not found');
-    chore.resets = Object.assign({}, chore.resets || {}, { [kidId]: new Date().toISOString() });
-    await writeChoreBoard(board);
+    await mutateChoreBoard((board) => {
+      const chore = board.chores.find((row) => row.id === choreId);
+      if (!chore) throw new Error('Chore not found');
+      chore.resets = Object.assign({}, chore.resets || {}, { [kidId]: new Date().toISOString() });
+    });
   }
 
   async function listChoreChecksForDate(onDate) {
@@ -771,51 +824,52 @@
   }
 
   async function markChoreDone(choreId, kidId, onDate) {
-    const board = await readChoreBoard();
-    const now = new Date().toISOString();
-    let check = board.checks.find((row) => row.chore_id === choreId && row.kid_id === kidId && row.on_date === onDate && row.status !== 'approved');
-    if (!check) {
-      check = {
-        id: newId(),
-        chore_id: choreId,
-        kid_id: kidId,
-        on_date: onDate,
-        status: 'pending',
-        completed_at: now,
-        approved_at: null
-      };
-      board.checks.push(check);
-    } else {
-      check.status = 'pending';
-      check.completed_at = now;
-      check.approved_at = null;
-    }
-    await writeChoreBoard(board);
-    return check;
+    const checkId = newId();
+    return mutateChoreBoard((board) => {
+      const now = new Date().toISOString();
+      let check = board.checks.find((row) => row.chore_id === choreId && row.kid_id === kidId && row.on_date === onDate && row.status !== 'approved');
+      if (!check) {
+        check = {
+          id: checkId,
+          chore_id: choreId,
+          kid_id: kidId,
+          on_date: onDate,
+          status: 'pending',
+          completed_at: now,
+          approved_at: null
+        };
+        board.checks.push(check);
+      } else {
+        check.status = 'pending';
+        check.completed_at = now;
+        check.approved_at = null;
+      }
+      return check;
+    });
   }
 
   async function approveChoreCheck(id) {
-    const board = await readChoreBoard();
-    const check = board.checks.find((row) => row.id === id);
-    if (!check) throw new Error('Check not found');
-    check.status = 'approved';
-    check.approved_at = new Date().toISOString();
-    await writeChoreBoard(board);
-    return check;
+    return mutateChoreBoard((board) => {
+      const check = board.checks.find((row) => row.id === id);
+      if (!check) throw new Error('Check not found');
+      check.status = 'approved';
+      check.approved_at = new Date().toISOString();
+      return check;
+    });
   }
 
   async function clearChoreCheck(id) {
-    const board = await readChoreBoard();
-    board.checks = board.checks.filter((row) => row.id !== id);
-    await writeChoreBoard(board);
+    await mutateChoreBoard((board) => {
+      board.checks = board.checks.filter((row) => row.id !== id);
+    });
   }
 
   async function resetKidPoints(id) {
-    const board = await readChoreBoard();
-    const kid = board.kids.find((row) => row.id === id);
-    if (!kid) throw new Error('Kid not found');
-    kid.points_reset_at = new Date().toISOString();
-    await writeChoreBoard(board);
+    await mutateChoreBoard((board) => {
+      const kid = board.kids.find((row) => row.id === id);
+      if (!kid) throw new Error('Kid not found');
+      kid.points_reset_at = new Date().toISOString();
+    });
   }
 
   function kidEarned(board, kid) {
@@ -875,51 +929,54 @@
     const name = String(title || '').trim();
     if (!name) throw new Error('Reward required');
     const points = Math.min(200, Math.max(5, Math.round(Number(cost) / 5) * 5 || 5));
-    const board = await readChoreBoard();
     const reward = {
       id: newId(),
       title: name,
       cost: points,
       created_at: new Date().toISOString()
     };
-    board.rewards.push(reward);
-    await writeChoreBoard(board);
-    return reward;
+    return mutateChoreBoard((board) => {
+      if (!board.rewards.some((row) => row.id === reward.id)) board.rewards.push(reward);
+      return reward;
+    });
   }
 
   async function removeReward(id) {
-    const board = await readChoreBoard();
-    board.rewards = board.rewards.filter((reward) => reward.id !== id);
-    await writeChoreBoard(board);
+    await mutateChoreBoard((board) => {
+      board.rewards = board.rewards.filter((reward) => reward.id !== id);
+    });
   }
 
   async function redeemReward(rewardId, kidIds) {
     const ids = [...new Set((kidIds || []).filter(Boolean))];
     if (!ids.length) throw new Error('Pick a kid');
-    const board = await readChoreBoard();
-    const reward = board.rewards.find((row) => row.id === rewardId);
-    if (!reward) throw new Error('Reward not found');
-    const payers = ids.map((id) => {
-      const kid = board.kids.find((row) => row.id === id);
-      if (!kid) return null;
-      return { id, balance: Math.max(0, kidEarned(board, kid) - kidSpent(board, kid)) };
-    }).filter(Boolean);
-    const amounts = splitPointCost(Number(reward.cost) || 0, payers);
-    if (!amounts) {
-      const err = new Error('not enough points');
-      err.code = 'not_enough';
-      throw err;
-    }
-    board.redemptions.push({
-      id: newId(),
-      reward_id: reward.id,
-      title: reward.title,
-      cost: reward.cost,
-      amounts,
-      at: new Date().toISOString()
+    const redemptionId = newId();
+    return mutateChoreBoard((board) => {
+      const existing = board.redemptions.find((row) => row.id === redemptionId);
+      if (existing) return existing.amounts;
+      const reward = board.rewards.find((row) => row.id === rewardId);
+      if (!reward) throw new Error('Reward not found');
+      const payers = ids.map((id) => {
+        const kid = board.kids.find((row) => row.id === id);
+        if (!kid) return null;
+        return { id, balance: Math.max(0, kidEarned(board, kid) - kidSpent(board, kid)) };
+      }).filter(Boolean);
+      const amounts = splitPointCost(Number(reward.cost) || 0, payers);
+      if (!amounts) {
+        const err = new Error('not enough points');
+        err.code = 'not_enough';
+        throw err;
+      }
+      board.redemptions.push({
+        id: redemptionId,
+        reward_id: reward.id,
+        title: reward.title,
+        cost: reward.cost,
+        amounts,
+        at: new Date().toISOString()
+      });
+      return amounts;
     });
-    await writeChoreBoard(board);
-    return amounts;
   }
 
   async function listTasks() {
@@ -930,7 +987,6 @@
   async function addTask(input) {
     const title = String(input.title || '').trim();
     if (!title) throw new Error('Task required');
-    const board = await readChoreBoard();
     const task = {
       id: newId(),
       title,
@@ -939,30 +995,32 @@
       done: false,
       created_at: new Date().toISOString()
     };
-    board.tasks.push(task);
-    await writeChoreBoard(board);
-    return task;
+    return mutateChoreBoard((board) => {
+      if (!board.tasks.some((row) => row.id === task.id)) board.tasks.push(task);
+      return task;
+    });
   }
 
   async function setTaskDone(id, done) {
-    const board = await readChoreBoard();
-    const task = board.tasks.find((row) => row.id === id);
-    if (!task) throw new Error('Task not found');
-    task.done = Boolean(done);
-    await writeChoreBoard(board);
-    return task;
+    return mutateChoreBoard((board) => {
+      const task = board.tasks.find((row) => row.id === id);
+      if (!task) throw new Error('Task not found');
+      task.done = Boolean(done);
+      return task;
+    });
   }
 
   async function removeTask(id) {
-    const board = await readChoreBoard();
-    board.tasks = board.tasks.filter((task) => task.id !== id);
-    await writeChoreBoard(board);
+    await mutateChoreBoard((board) => {
+      board.tasks = board.tasks.filter((task) => task.id !== id);
+    });
   }
 
   async function saveChoreReward(text) {
-    const board = await readChoreBoard();
-    board.reward = String(text || '').trim();
-    await writeChoreBoard(board);
+    const reward = String(text || '').trim();
+    await mutateChoreBoard((board) => {
+      board.reward = reward;
+    });
   }
 
   async function importRecipeFromUrl(url) {

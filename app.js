@@ -80,9 +80,12 @@ function getDayDate(iso, index) {
 }
 
 function escapeHtml(str) {
-  const el = document.createElement('div');
-  el.textContent = str == null ? '' : String(str);
-  return el.innerHTML;
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function safeHttpUrl(raw) {
