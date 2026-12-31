@@ -87,6 +87,10 @@
 
   function familyUrl(row) {
     const code = familyCode(row || C.HOUSEHOLD);
+    const base = String(C.PUBLIC_URL || '')
+      .trim()
+      .replace(/\/$/, '');
+    if (base) return `${base}/?family=${encodeURIComponent(code)}`;
     const origin = global.location ? global.location.origin : '';
     const path = global.location ? global.location.pathname : '/';
     return `${origin}${path}?family=${encodeURIComponent(code)}`;

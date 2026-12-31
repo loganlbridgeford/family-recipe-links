@@ -68,10 +68,15 @@ class ImportCorsTest(unittest.TestCase):
             self.assertEqual(headers.get("access-control-allow-origin"), origin)
 
     def test_options_rejects_unknown_origin(self):
-        status, headers, _ = self.request("OPTIONS", "https://evil.example")
-        self.assertIn(status, (204, 403))
-        self.assertNotEqual(headers.get("access-control-allow-origin"), "https://evil.example")
-        self.assertNotEqual(headers.get("access-control-allow-origin"), "*")
+        for origin in (
+            "https://evil.example",
+            "https://evil.vercel.app",
+            "https://family-recipe-links.vercel.app.evil.com",
+        ):
+            status, headers, _ = self.request("OPTIONS", origin)
+            self.assertIn(status, (204, 403), origin)
+            self.assertNotEqual(headers.get("access-control-allow-origin"), origin)
+            self.assertNotEqual(headers.get("access-control-allow-origin"), "*")
 
     def test_post_sets_cors_for_allowed_origin(self):
         status, headers, data = self.request(
