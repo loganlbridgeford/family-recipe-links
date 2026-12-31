@@ -10,30 +10,11 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function browserEscapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
 function loadEscapeHtml() {
   const src = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   const match = src.match(/function escapeHtml\(str\) \{[\s\S]*?\n\}/);
   assert.ok(match, 'escapeHtml is missing from app.js');
-  const document = {
-    createElement() {
-      return {
-        set textContent(value) {
-          this._text = value == null ? '' : String(value);
-        },
-        get innerHTML() {
-          return browserEscapeHtml(this._text == null ? '' : this._text);
-        }
-      };
-    }
-  };
-  return new Function('document', `${match[0]}; return escapeHtml;`)(document);
+  return new Function(`${match[0]}; return escapeHtml;`)();
 }
 
 function makeStore() {
@@ -178,7 +159,10 @@ async function testConcurrentTaskAdds() {
 
 async function testOpenAccessSqlNeutralized() {
   const sql = fs.readFileSync(path.join(root, 'supabase/001_household_planner.sql'), 'utf8');
-  assert.equal(/households_public_all/.test(sql), false);
+  assert.equal(/create policy "households_public_all"/.test(sql), false);
+  assert.equal(/create policy "members_public_all"/.test(sql), false);
+  assert.equal(/create policy "recipes_public_all"/.test(sql), false);
+  assert.equal(/create policy "meal_plans_public_all"/.test(sql), false);
   assert.equal(/using\s*\(\s*true\s*\)\s*with check\s*\(\s*true\s*\)/i.test(sql), false);
   assert.match(sql, /004_rls_family_code\.sql/);
 }
