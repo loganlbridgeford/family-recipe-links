@@ -60,6 +60,11 @@ test('web invite URL uses the public site', () => {
   assert.strictEqual(ctx.DB.familyUrl(), `${PUBLIC}/?family=5SPAE4J5`);
 });
 
+test('family code reads the active household', () => {
+  const ctx = loadDb({ origin: 'capacitor://localhost', pathname: '/' });
+  assert.strictEqual(ctx.DB.familyCode(), '5SPAE4J5');
+});
+
 test('join still accepts the public invite URL', () => {
   const ctx = loadDb({ origin: 'capacitor://localhost', pathname: '/' });
   assert.strictEqual(

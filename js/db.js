@@ -64,8 +64,9 @@
   }
 
   function familyCode(row) {
-    if (!row) return '';
-    return String(row.invite_code || row.slug || '')
+    const src = row || C.HOUSEHOLD;
+    if (!src) return '';
+    return String(src.invite_code || src.slug || '')
       .trim()
       .toUpperCase();
   }
