@@ -5,7 +5,8 @@
   "description": "Family Planner iPhone shell. The website stays the files at the repo root. www/ is the copy Xcode runs.",
   "scripts": {
     "sync-www": "bash scripts/sync-www.sh",
-    "cap:sync": "npm run sync-www && npx cap sync ios"
+    "cap:sync": "npm run sync-www && npx cap sync ios",
+    "test": "node tests/family-url.test.js && python3 tests/test_import_cors.py"
   },
   "dependencies": {
     "@capacitor/core": "^8.5.0",
