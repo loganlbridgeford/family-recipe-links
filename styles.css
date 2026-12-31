@@ -104,6 +104,7 @@ body.is-meal-dragging .app-main {
 }
 
 .home-btn { flex: 0 0 auto; }
+.app.is-home #header-home .home-btn { display: none; }
 
 #header-home h1 {
   overflow: hidden;
@@ -111,7 +112,8 @@ body.is-meal-dragging .app-main {
   white-space: nowrap;
 }
 
-#header-home [data-share-invite] {
+#header-home [data-share-invite],
+#homeSettingsBtn {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -498,6 +500,8 @@ button.home-tile:active { transform: scale(0.98); }
   line-height: 1;
   border-radius: 50%;
 }
+.btn-danger { background: #9b2c2c; color: #fff; }
+.btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-block { width: 100%; margin-top: 8px; }
 .btn-sm { min-height: 40px; padding: 8px 12px; font-size: 0.85rem; }
 .hidden { display: none !important; }
@@ -1135,9 +1139,27 @@ textarea { min-height: unset; }
 
 .sheet-header h2 { font-size: 1.05rem; }
 .sheet-body {
-  padding: 16px;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom));
   overflow-y: auto;
   max-height: calc(92dvh - 70px);
+}
+
+.settings-code {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin: 0 0 12px;
+}
+
+.settings-danger {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-danger h3 {
+  font-size: 1rem;
+  margin: 0 0 8px;
+  color: #9b2c2c;
 }
 
 .custom-meal-form {

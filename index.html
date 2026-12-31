@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=app-shell-24">
+  <link rel="stylesheet" href="styles.css?v=app-shell-25">
 </head>
 <body>
   <div class="app is-home">
@@ -22,6 +22,7 @@
           <h1 data-household-name>Family</h1>
           <span class="household-label" id="homePoints">0 points</span>
         </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="homeSettingsBtn">Settings</button>
         <button type="button" class="btn btn-secondary btn-sm" id="homeInviteBtn" data-share-invite>Invite family</button>
       </div>
       <div class="header-pane" id="header-plan" hidden>
@@ -62,7 +63,7 @@
 
     <main class="app-main">
       <section class="panel active" id="panel-home">
-        <img class="home-banner" src="family-banner.webp?v=app-shell-24" alt="Bridgeford family" width="1200" height="675">
+        <img class="home-banner" src="family-banner.webp?v=app-shell-25" alt="Bridgeford family" width="1200" height="675">
         <div class="home-grid" id="homeGrid"></div>
       </section>
 
@@ -215,6 +216,43 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <dialog class="sheet" id="settingsModal" aria-labelledby="settingsTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 id="settingsTitle">Settings</h2>
+      <button type="button" class="btn btn-ghost btn-sm modal-close" data-close="settingsModal">Done</button>
+    </div>
+    <div class="sheet-body">
+      <p class="hint" id="settingsHouseholdHint"></p>
+      <p class="settings-code" id="settingsFamilyCode"></p>
+      <button type="button" class="btn btn-secondary btn-block" data-share-invite>Invite family</button>
+      <p class="hint"><a href="/privacy">Privacy</a> · <a href="/support">Support</a></p>
+      <div class="settings-danger">
+        <h3>Delete household</h3>
+        <p class="hint">This permanently deletes this household for everyone in the family. Recipes, meals, groceries, To Do lists, kids, tasks, rewards, and recipe photos are removed. This cannot be undone.</p>
+        <button type="button" class="btn btn-danger btn-block" id="deleteHouseholdOpenBtn">Delete household</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="deleteHouseholdModal" aria-labelledby="deleteHouseholdTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 id="deleteHouseholdTitle">Delete household</h2>
+      <button type="button" class="btn btn-ghost btn-sm modal-close" data-close="deleteHouseholdModal">Cancel</button>
+    </div>
+    <div class="sheet-body">
+      <p class="hint">This is permanent and affects everyone in the family. Type the household name or family code to confirm.</p>
+      <p class="settings-code" id="deleteHouseholdPrompt"></p>
+      <div class="form-group">
+        <label for="deleteHouseholdConfirm">Household name or code</label>
+        <input type="text" id="deleteHouseholdConfirm" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <p class="hint" id="deleteHouseholdError" hidden></p>
+      <button type="button" class="btn btn-danger btn-block" id="deleteHouseholdBtn" disabled>Delete permanently</button>
+    </div>
+  </dialog>
+
   <dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmMessage">
     <div class="confirm-body">
       <p id="confirmMessage"></p>
@@ -243,6 +281,7 @@
         </div>
       </form>
       <ul class="member-list" id="memberList"></ul>
+      <button type="button" class="btn btn-secondary btn-block" id="planSettingsBtn">Settings</button>
       <button type="button" class="btn btn-primary btn-block" id="generateBtn">Fill empty slots</button>
       <button type="button" class="btn btn-secondary btn-block" id="calendarWeekBtn">Add week to Calendar</button>
       <button type="button" class="btn btn-ghost btn-block" id="clearBtn">Clear week</button>
@@ -470,8 +509,8 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=app-shell-24"></script>
-  <script src="js/db.js?v=app-shell-24"></script>
-  <script src="app.js?v=app-shell-24"></script>
+  <script src="js/config.js?v=app-shell-25"></script>
+  <script src="js/db.js?v=app-shell-25"></script>
+  <script src="app.js?v=app-shell-25"></script>
 </body>
 </html>

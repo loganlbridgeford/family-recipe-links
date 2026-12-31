@@ -3105,6 +3105,126 @@ function renderHouseholdChrome() {
   const hint = document.getElementById('planHouseholdHint');
   if (hint) hint.textContent = `${householdTitle()} — two phones, same week. Send the invite to your people, not the bare website.`;
   renderMemberList();
+  renderSettingsChrome();
+}
+
+function familyCodeLabel() {
+  const code = DB.familyCode(C.HOUSEHOLD);
+  return code ? `Family code ${code}` : '';
+}
+
+function renderSettingsChrome() {
+  const hint = document.getElementById('settingsHouseholdHint');
+  const codeEl = document.getElementById('settingsFamilyCode');
+  const prompt = document.getElementById('deleteHouseholdPrompt');
+  if (hint) hint.textContent = `${householdTitle()} shares recipes, meals, groceries, and To Do with everyone who has the invite.`;
+  if (codeEl) codeEl.textContent = familyCodeLabel();
+  if (prompt) {
+    const code = DB.familyCode(C.HOUSEHOLD);
+    prompt.textContent = code
+      ? `Type ${householdTitle()} or ${code}.`
+      : `Type ${householdTitle()}.`;
+  }
+}
+
+function openSettings() {
+  const menu = document.getElementById('planMenuModal');
+  if (menu && menu.open) menu.close();
+  renderSettingsChrome();
+  document.getElementById('settingsModal').showModal();
+}
+
+function showDeleteHouseholdError(msg) {
+  const el = document.getElementById('deleteHouseholdError');
+  if (!el) return;
+  el.hidden = !msg;
+  el.textContent = msg || '';
+}
+
+function syncDeleteHouseholdButton() {
+  const input = document.getElementById('deleteHouseholdConfirm');
+  const btn = document.getElementById('deleteHouseholdBtn');
+  if (!input || !btn) return;
+  btn.disabled = !DB.householdConfirmMatches(input.value, C.HOUSEHOLD);
+}
+
+function openDeleteHousehold() {
+  const settings = document.getElementById('settingsModal');
+  if (settings && settings.open) settings.close();
+  const input = document.getElementById('deleteHouseholdConfirm');
+  if (input) input.value = '';
+  showDeleteHouseholdError('');
+  renderSettingsChrome();
+  syncDeleteHouseholdButton();
+  document.getElementById('deleteHouseholdModal').showModal();
+  if (input) input.focus();
+}
+
+function forgetFamilyInUrl() {
+  if (!window.history || !window.history.replaceState) return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('family');
+  const next = `${url.pathname}${url.search}${url.hash}`;
+  window.history.replaceState({}, '', next);
+}
+
+function resetHouseholdState() {
+  state.recipes = [];
+  state.members = [];
+  state.plan = DB.emptyPlan();
+  state.groceryChecked = {};
+  state.snackAdds = [];
+  state.manualItems = [];
+  state.kids = [];
+  state.chores = [];
+  state.choreChecksToday = [];
+  state.approvedChecks = [];
+  state.rewards = [];
+  state.redemptions = [];
+  state.tasks = [];
+  state.homeSnapshot = null;
+  state.recipesReady = false;
+  recipesRequest = null;
+}
+
+async function handleDeleteHousehold() {
+  const btn = document.getElementById('deleteHouseholdBtn');
+  const typed = document.getElementById('deleteHouseholdConfirm').value;
+  showDeleteHouseholdError('');
+  if (!DB.householdConfirmMatches(typed, C.HOUSEHOLD)) {
+    showDeleteHouseholdError('Type the household name or family code.');
+    return;
+  }
+  btn.disabled = true;
+  try {
+    await DB.deleteHousehold(typed);
+    DB.clearHouseholdSession();
+    forgetFamilyInUrl();
+    resetHouseholdState();
+    renderHouseholdChrome();
+    paintHome(null);
+    ['settingsModal', 'deleteHouseholdModal', 'planMenuModal'].forEach((id) => {
+      const dialog = document.getElementById(id);
+      if (dialog && dialog.open) dialog.close();
+    });
+    document.getElementById('gateCode').value = '';
+    document.getElementById('gateFamilyName').value = '';
+    document.getElementById('gateYourName').value = '';
+    showGateError('');
+    openFamilyGate();
+    showToast('Household deleted.');
+  } catch (err) {
+    console.error(err);
+    if (err && err.code === 'delete_unavailable') {
+      showDeleteHouseholdError('Household deletion is not installed on the server yet. The owner needs to run supabase/008_household_delete.sql.');
+    } else if (err && err.code === 'confirm_mismatch') {
+      showDeleteHouseholdError('Type the household name or family code.');
+    } else {
+      showDeleteHouseholdError('Could not delete this household. Try again.');
+    }
+  } finally {
+    syncDeleteHouseholdButton();
+  }
 }
 
 async function refreshMembers() {
@@ -3225,8 +3345,10 @@ async function shareInviteLink() {
 }
 
 async function onShareInviteClick() {
-  const modal = document.getElementById('planMenuModal');
-  if (modal && modal.open) modal.close();
+  ['planMenuModal', 'settingsModal'].forEach((id) => {
+    const modal = document.getElementById(id);
+    if (modal && modal.open) modal.close();
+  });
   await shareInviteLink();
 }
 
@@ -3991,6 +4113,17 @@ async function init() {
   document.getElementById('planMenuBtn').addEventListener('click', () => {
     renderHouseholdChrome();
     document.getElementById('planMenuModal').showModal();
+  });
+  document.getElementById('homeSettingsBtn').addEventListener('click', openSettings);
+  document.getElementById('planSettingsBtn').addEventListener('click', openSettings);
+  document.getElementById('deleteHouseholdOpenBtn').addEventListener('click', openDeleteHousehold);
+  document.getElementById('deleteHouseholdConfirm').addEventListener('input', syncDeleteHouseholdButton);
+  document.getElementById('deleteHouseholdBtn').addEventListener('click', handleDeleteHousehold);
+  document.getElementById('deleteHouseholdConfirm').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!document.getElementById('deleteHouseholdBtn').disabled) handleDeleteHousehold();
+    }
   });
   document.getElementById('copyInviteBtn').addEventListener('click', async () => {
     await copyInviteLink();
