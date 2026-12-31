@@ -212,6 +212,81 @@
     return /could not find|does not exist|schema cache|column .* of relation/i.test(msg);
   }
 
+  function isMissingRpc(error) {
+    const code = String((error && error.code) || '');
+    const msg = String((error && (error.message || error.details || error.hint)) || '');
+    return code === 'PGRST202' || /could not find the function/i.test(msg);
+  }
+
+  function householdConfirmMatches(typed, row) {
+    const value = String(typed || '').trim().toLowerCase();
+    if (!value || !row) return false;
+    const name = String(row.name || '').trim().toLowerCase();
+    const code = familyCode(row).toLowerCase();
+    return value === name || (!!code && value === code);
+  }
+
+  function clearHouseholdSession() {
+    persistHousehold(null);
+    setActiveHousehold(null);
+    try {
+      global.localStorage.removeItem('family-planner-auth');
+    } catch (_) {}
+  }
+
+  async function householdPhotoPaths() {
+    const hid = requireHouseholdId();
+    const paths = new Set();
+    const { data, error } = await getClient()
+      .from('recipes')
+      .select('photo_url, photo_url_back')
+      .eq('household_id', hid);
+    if (error) throw error;
+    (data || []).forEach((row) => {
+      const front = photoPath(row.photo_url);
+      const back = photoPath(row.photo_url_back);
+      if (front) paths.add(front);
+      if (back) paths.add(back);
+    });
+    const listed = await getClient().storage.from(C.STORAGE_BUCKET).list(hid, { limit: 1000 });
+    if (!listed.error) {
+      (listed.data || []).forEach((file) => {
+        if (file && file.name) paths.add(`${hid}/${file.name}`);
+      });
+    }
+    return [...paths];
+  }
+
+  async function removeHouseholdPhotos() {
+    const paths = await householdPhotoPaths();
+    if (!paths.length) return;
+    const { error } = await getClient().storage.from(C.STORAGE_BUCKET).remove(paths);
+    if (error) throw error;
+  }
+
+  async function deleteHousehold(confirmText) {
+    if (!householdConfirmMatches(confirmText, C.HOUSEHOLD)) {
+      const err = new Error('confirm_mismatch');
+      err.code = 'confirm_mismatch';
+      throw err;
+    }
+    const { data, error } = await getClient().rpc('delete_household', {
+      p_confirm: String(confirmText || '').trim()
+    });
+    if (error) {
+      if (isMissingRpc(error)) {
+        const err = new Error('delete_unavailable');
+        err.code = 'delete_unavailable';
+        throw err;
+      }
+      throw error;
+    }
+    try {
+      await removeHouseholdPhotos();
+    } catch (_) {}
+    return data;
+  }
+
   function planConflictError() {
     const err = new Error('plan_conflict');
     err.code = 'plan_conflict';
@@ -335,7 +410,6 @@
     return fileName;
   }
 
-  // Rows saved before the bucket went private hold full public URLs.
   function photoPath(value) {
     const s = String(value || '').trim();
     if (!/^https?:/i.test(s)) return s;
@@ -998,6 +1072,10 @@
     getHousehold,
     joinHousehold,
     createHousehold,
+    householdConfirmMatches,
+    deleteHousehold,
+    clearHouseholdSession,
+    isMissingRpc,
     listMembers,
     addMember,
     removeMember,
